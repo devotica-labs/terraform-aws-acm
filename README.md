@@ -92,8 +92,150 @@ make readme    # regenerate the terraform-docs block below
 ```
 
 <!-- BEGIN_TF_DOCS -->
-<!-- terraform-docs regenerates this block via `make readme` / CI. Inputs and
-     outputs are documented in variables.tf and outputs.tf. -->
+
+
+## Usage
+
+### Basic
+
+```hcl
+# ---------------------------------------------------------------------------
+# Provider block — CI-friendly skip flags + non-AWS-shaped placeholder creds.
+# ---------------------------------------------------------------------------
+provider "aws" {
+  region = "ap-south-1"
+}
+
+# Uses local path during development.
+# Change to Registry source after first release:
+#   source  = "devotica-labs/acm/aws"
+#   version = "~> 0.1"
+
+# A single-domain certificate, DNS-validated in a Route 53 hosted zone: the
+# module writes the validation CNAME and waits for ACM to issue the cert.
+module "acm" {
+  source = "../.."
+
+  namespace = "dvtca"
+  stage     = "sandbox"
+  name      = "api"
+
+  domain_name = "api.sandbox.example.com"
+
+  # Fintech defaults cover the rest: DNS validation, RSA_2048 key, and
+  # create_before_destroy on the certificate.
+
+  tags = {
+    Environment = "sandbox"
+    Project     = "terraform-aws-acm"
+    Owner       = "platform@devotica.com"
+    CostCenter  = "PLATFORM-OSS"
+    ManagedBy   = "Terraform"
+    Repo        = "https://github.com/devotica-labs/terraform-aws-acm"
+  }
+}
+```
+
+### Complete
+
+```hcl
+# ---------------------------------------------------------------------------
+# Provider block — CI-friendly skip flags + non-AWS-shaped placeholder creds.
+# ---------------------------------------------------------------------------
+provider "aws" {
+  region                      = "ap-south-1"
+  access_key                  = "not-a-real-aws-key"
+  secret_key                  = "not-a-real-aws-secret"
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_requesting_account_id  = true
+}
+
+# A wildcard certificate that also covers the apex and several service
+# subdomains as SANs, DNS-validated in a Route 53 hosted zone. One certificate
+# fronts every host under the domain; ACM auto-renews it as long as the
+# validation records stay in place.
+module "acm" {
+  source = "../.."
+
+  namespace = "dvtca"
+  stage     = "prod"
+  name      = "web"
+
+  # Wildcard primary domain, plus the apex and specific hosts as SANs.
+  domain_name = "*.example.com"
+  subject_alternative_names = [
+    "example.com",
+    "api.example.com",
+    "app.example.com",
+  ]
+
+  # Explicit fintech defaults (shown for clarity; these are the module defaults).
+  validation_method = "DNS"
+  key_algorithm     = "RSA_2048"
+
+  # Automatic DNS validation via Route 53, with a tuned record TTL.
+  zone_id               = "Z01234567890ABCDEFGHI"
+  validation_record_ttl = 60
+
+  tags = {
+    Environment = "prod"
+    Project     = "terraform-aws-acm"
+    Owner       = "platform@devotica.com"
+    CostCenter  = "PLATFORM-OSS"
+    ManagedBy   = "Terraform"
+    Repo        = "https://github.com/devotica-labs/terraform-aws-acm"
+  }
+}
+```
+
+## Requirements
+
+| Name | Version |
+|------|---------|
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.7.0, < 2.0.0 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.44 |
+## Providers
+
+| Name | Version |
+|------|---------|
+| <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 6.44 |
+## Resources
+
+| Name | Type |
+|------|------|
+| [aws_acm_certificate.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate) | resource |
+| [aws_acm_certificate_validation.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate_validation) | resource |
+| [aws_route53_record.validation](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
+## Inputs
+
+| Name | Description | Type | Default | Required |
+|------|-------------|------|---------|:--------:|
+| <a name="input_domain_name"></a> [domain\_name](#input\_domain\_name) | The fully qualified domain name the certificate is issued for (e.g. "api.example.com" or a wildcard "*.example.com"). Must be lower-case. | `string` | n/a | yes |
+| <a name="input_attributes"></a> [attributes](#input\_attributes) | Additional attributes appended to the id (e.g. ["workers"]). | `list(string)` | `[]` | no |
+| <a name="input_delimiter"></a> [delimiter](#input\_delimiter) | Delimiter joining the id segments. | `string` | `"-"` | no |
+| <a name="input_enabled"></a> [enabled](#input\_enabled) | Set to false to make this module a no-op (create nothing). | `bool` | `true` | no |
+| <a name="input_environment"></a> [environment](#input\_environment) | Environment segment (e.g. a short region code). | `string` | `null` | no |
+| <a name="input_id_length_limit"></a> [id\_length\_limit](#input\_id\_length\_limit) | Truncate the composed id to at most this many characters. 0 means no limit. | `number` | `0` | no |
+| <a name="input_key_algorithm"></a> [key\_algorithm](#input\_key\_algorithm) | Public/private key-pair algorithm for the certificate. RSA\_2048 is the broadly compatible default; EC\_* algorithms are smaller/faster where clients support them. | `string` | `"RSA_2048"` | no |
+| <a name="input_label_order"></a> [label\_order](#input\_label\_order) | Order of the label segments used to build the id. Allowed keys: namespace, environment, stage, name, attributes. | `list(string)` | <pre>[<br/>  "namespace",<br/>  "environment",<br/>  "stage",<br/>  "name",<br/>  "attributes"<br/>]</pre> | no |
+| <a name="input_label_value_case"></a> [label\_value\_case](#input\_label\_value\_case) | Case applied to the composed id: lower, upper, or none. | `string` | `"lower"` | no |
+| <a name="input_name"></a> [name](#input\_name) | Solution / base name (e.g. "app"). | `string` | `null` | no |
+| <a name="input_namespace"></a> [namespace](#input\_namespace) | Namespace / org prefix (e.g. "dvtca"). | `string` | `null` | no |
+| <a name="input_regex_replace_chars"></a> [regex\_replace\_chars](#input\_regex\_replace\_chars) | Regex (in /.../ form) of characters stripped from each id segment. | `string` | `"/[^-a-zA-Z0-9]/"` | no |
+| <a name="input_stage"></a> [stage](#input\_stage) | Stage / account segment (e.g. "prod"). | `string` | `null` | no |
+| <a name="input_subject_alternative_names"></a> [subject\_alternative\_names](#input\_subject\_alternative\_names) | Additional domains covered by the same certificate (SANs), e.g. ["www.example.com", "*.example.com"]. All entries must be lower-case. | `list(string)` | `[]` | no |
+| <a name="input_tags"></a> [tags](#input\_tags) | Additional tags merged onto every taggable resource. | `map(string)` | `{}` | no |
+| <a name="input_validation_method"></a> [validation\_method](#input\_validation\_method) | How ACM verifies domain ownership: DNS (recommended — automatable, auto-renewing) or EMAIL. | `string` | `"DNS"` | no |
+| <a name="input_validation_record_ttl"></a> [validation\_record\_ttl](#input\_validation\_record\_ttl) | TTL (seconds) for the Route 53 DNS validation records. Only used when zone\_id is set. | `number` | `300` | no |
+| <a name="input_zone_id"></a> [zone\_id](#input\_zone\_id) | Route 53 hosted-zone id in which to create the DNS validation records. When set, the module writes the validation CNAMEs and waits for issuance. When null (default), only the certificate request is created and the caller validates out-of-band. | `string` | `null` | no |
+## Outputs
+
+| Name | Description |
+|------|-------------|
+| <a name="output_certificate_arn"></a> [certificate\_arn](#output\_certificate\_arn) | ARN of the certificate. When zone\_id is set this is the arn from the aws\_acm\_certificate\_validation resource (so downstreams depend on a fully-issued cert); otherwise it is the aws\_acm\_certificate arn. |
+| <a name="output_certificate_domain_name"></a> [certificate\_domain\_name](#output\_certificate\_domain\_name) | The primary domain name the certificate was issued for. |
+| <a name="output_domain_validation_options"></a> [domain\_validation\_options](#output\_domain\_validation\_options) | The CNAME records ACM requires to validate domain ownership (apex + each SAN). Useful when zone\_id is null and validation is handled out-of-band. |
 <!-- END_TF_DOCS -->
 
 ## License
